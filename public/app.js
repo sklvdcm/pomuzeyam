@@ -8,8 +8,8 @@ const all=[...places,...events], item=id=>all.find(x=>x.id===id)
 const museum=x=>item(x.parent)||x
 const children=m=>events.filter(e=>e.parent===m.id)
 const matches=m=>s.chosen.filter(c=>m.access.includes(c))
-const count=m=>s.chosen.length?`${matches(m).length} из ${s.chosen.length}`:'Все условия'
-const label=m=>s.chosen.length?count(m)+(s.chosen.length%10===1&&s.chosen.length!==11?' условия':' условий'):'Доступность'
+const count=m=>s.chosen.length?`${matches(m).length}/${s.chosen.length} доступно`:'Все условия'
+const label=m=>s.chosen.length?count(m):'Доступность'
 let queue=Promise.resolve(),timer
 function toast(t){
   notice.textContent=t
@@ -35,7 +35,7 @@ const chip=(a,t,on=false)=>btn(a,t,'','chip',t,`aria-pressed="${on}"`)
 const bar=(white=false)=>`<div class="status ${white?'white':''}" aria-hidden="true">9:41<span></span>${(white?['c405257b64ab4982','fafe7cad2bb955eb','4f1cc6d4abdd3dfe']:['f7bd26791d1efb6b','35f344310e3998ca','9cba1ce8d8c3ede0']).map(f=>img(f+'.svg')).join('')}</div>`
 let page=s.done?'home':'q0',draft,tab=0,query='',city='',kind='',full=false,selected='',slides={}
 const stack=[]
-const filtered=()=>places.filter(m=>(!city||m.city===city)&&s.required.every(c=>m.access.includes(c))&&(!full||matches(m).length===s.chosen.length)&&(!kind||children(m).some(e=>[e.type,...e.tags].includes(kind)))&&[m.city,m.name,m.address,m.about,...children(m).flatMap(e=>[e.name,...e.tags])].join(' ').toLowerCase().replaceAll('ё','е').includes(query.toLowerCase().replaceAll('ё','е').replace(/^(питер|спб)$/,'санкт-петербург')))
+const filtered=()=>places.filter(m=>(!city||m.city===city)&&(!full||matches(m).length===s.chosen.length)&&(!kind||children(m).some(e=>[e.type,...e.tags].includes(kind)))&&[m.city,m.name,m.address,m.about,...children(m).flatMap(e=>[e.name,...e.tags])].join(' ').toLowerCase().replaceAll('ё','е').includes(query.toLowerCase().replaceAll('ё','е').replace(/^(питер|спб)$/,'санкт-петербург')))
 function go(p,replace=false){
   if(!replace)stack.push([page,main.scrollTop,selected])
   page=p
@@ -88,12 +88,13 @@ function card(x,mode=''){
 }
 const empty=(msg,action,title)=>`<div class="empty"><p>${msg}</p>${btn(action,title,'','chip')}</div>`
 function home(){
+  const results=filtered().sort((a,b)=>matches(b).length-matches(a).length)
   return `<header>${btn('help','','help','round','Как это работает')}${btn('search','','search','round','Поиск')}</header>
   <h1 class="title">Музеи для вас</h1>
   <div class="row">${btn('edit','Мои условия <small>'+s.chosen.length+'</small>','','chip blue','Мои условия')}
   ${[['kind',kind||'Тип выставки'],['city',city||'Город'],['filters','Фильтры']].map(([a,t])=>btn(a,t+icon('right'),'', 'chip',t)).join('')}${query||full||kind||city?btn('clear','Сбросить','','chip'):''}</div>
   ${query?btn('resetQuery',escapeText(query)+' ×','','chip query','Очистить поиск'):''}
-  <div class="catalog">${filtered().map(m=>card(m)).join('')||empty('Нет музеев с такими условиями','filters','Изменить фильтры')}</div>
+  <div class="catalog">${results.map(m=>card(m)).join('')||(full?empty('Нет музеев с полным совпадением','partial','Показать частичные совпадения'):empty('Нет музеев по вашему запросу','filters','Изменить фильтры'))}</div>
   <p class="note">Перед визитом уточните расписание и доступность нужных залов.</p>`
 }
 function schedule(x){
@@ -360,10 +361,12 @@ function contact(x){
 }
 function access(x){
   const m=museum(x)
-  const missing=s.chosen.filter(c=>!x.access.includes(c))
+  const unconfirmed=s.required.filter(c=>!x.access.includes(c))
+  const missing=s.chosen.filter(c=>!x.access.includes(c)&&!s.required.includes(c))
   const list=a=>a.length?'<ul>'+a.map(c=>'<li>'+c+'</li>').join('')+'</ul>':''
   sheet('Доступность для вас',`<p>${x.venueOnly?'Сведения относятся к зданию музея. ':''}Перед визитом уточните доступность маршрута до нужного зала.</p>
     <strong>${count(x)}</strong>${list(s.chosen.length?matches(x):x.access)}
+    ${unconfirmed.length?'<strong>Обязательные условия без подтверждения</strong>'+list(unconfirmed):''}
     ${missing.length?'<strong>Нет подтверждения</strong>'+list(missing):''}
     ${x.facilities.length?'<strong>Подробности</strong>'+list(x.facilities):''}
     ${m.audio?external(m.audio,'Аудиогид музея'):''}
@@ -467,7 +470,7 @@ function route(a,v,b){
     case 'retryMap':return render(0,false)
     case 'sources':return sources(x)
     case 'access':return access(x)
-    case 'help':return sheet('Как это работает','<p>Отметьте важные условия. В последней группе выберите обязательные условия. Изменения в параметрах сохраняются автоматически. Мы покажем только музеи, в которых они есть.</p><p>Число на фото показывает, сколько условий совпало. Нажмите на него для подробностей. Сердце сохраняет место в избранное.</p><p>Данные взяты с Культура.РФ и сайтов музеев. Если условие не подтверждено, оно не учитывается как совпадение.</p>'+btn('edit','Мои условия','','primary'))
+    case 'help':return sheet('Как это работает','<p>Отметьте важные условия. В последней группе выберите обязательные условия. Изменения в параметрах сохраняются автоматически. Сначала показываем музеи с наибольшим числом совпадений. В списке остаются и те, где часть обязательных условий не подтверждена.</p><p>Число на фото показывает, сколько условий совпало. Нажмите на него для подробностей. Сердце сохраняет место в избранное.</p><p>Данные взяты с Культура.РФ и сайтов музеев. Если условие не подтверждено, оно не учитывается как совпадение.</p>'+btn('edit','Мои условия','','primary'))
     case 'search':
       sheet('Поиск','<form><div class="search-field"><input type="search" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="Музей, выставка или адрес" aria-label="Поиск"><button type="button" class="round clear-field" data-a="clearField" aria-label="Очистить поиск"></button></div><button class="primary">Найти</button></form>','search')
       fitSearch()
@@ -480,6 +483,7 @@ function route(a,v,b){
       return
     case 'resetQuery':query='';return apply()
     case 'filters':return filters()
+    case 'partial':full=false;return apply()
     case 'full':full=!full;apply();return filters()
     case 'apply':return apply()
     case 'clear':full=false;kind=city=query='';return apply()
